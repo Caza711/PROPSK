@@ -18,6 +18,8 @@ public interface ISaleGateway
 {
     Task<CheckoutDto> QuoteAsync(SalePreviewDto preview, int sessionId, CancellationToken ct);
     Task SendAsync(Guid uuid, CheckoutDto quote, int methodId, CancellationToken ct);
+    Task SendAsync(Guid uuid, CheckoutDto quote, int methodId, string owner, CancellationToken ct) =>
+        SendAsync(uuid, quote, methodId, ct);
     Task<SaleDetail?> FindAsync(Guid uuid, CancellationToken ct);
     Task<SaleDetail?> DetailAsync(int id, CancellationToken ct);
     Task<IReadOnlyList<SaleDetail>> HistoryAsync(int beforeId, int limit, CancellationToken ct);

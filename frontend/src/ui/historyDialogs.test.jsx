@@ -23,16 +23,16 @@ function setup(overrides={}) {
 describe('remote history, search and cursor navigation',()=>{
   it('auto-loads a bounded page, searches remotely and retains only cursor history for previous/next',async()=>{
     const x=setup({salesHistoryPage:vi.fn().mockResolvedValueOnce(page([item(50),item(49)],true)).mockResolvedValueOnce(page([item(48)])).mockResolvedValueOnce(page([item(50),item(49)],true)).mockResolvedValueOnce(page([item(21,'Caja buscada')]))});
-    await x.model.enterView('historial');expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:0,limit:20});
-    await x.model.nextHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:49,limit:20});expect(x.model.read().historyIndex).toBe(1);expect(x.model.read().history.map(row=>row.id)).toEqual([48]);
-    await x.model.previousHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:0,limit:20});expect(x.model.read().historyIndex).toBe(0);
-    x.model.editHistorySearch(' Caja buscada ');await x.model.searchHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'Caja buscada',beforeId:0,limit:20});expect(x.model.read().historyCursors).toEqual([0]);expect(x.model.read().historyQuery).toBe('Caja buscada');
+    await x.model.enterView('historial');expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:0,limit:10});
+    await x.model.nextHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:49,limit:10});expect(x.model.read().historyIndex).toBe(1);expect(x.model.read().history.map(row=>row.id)).toEqual([48]);
+    await x.model.previousHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:0,limit:10});expect(x.model.read().historyIndex).toBe(0);
+    x.model.editHistorySearch(' Caja buscada ');await x.model.searchHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'Caja buscada',beforeId:0,limit:10});expect(x.model.read().historyCursors).toEqual([0]);expect(x.model.read().historyQuery).toBe('Caja buscada');
     await x.model.nextHistory();expect(x.cases.salesHistoryPage).toHaveBeenCalledTimes(4);
   });
   it('keeps applied query/cursor for pagination and retry, not an invalid search',async()=>{
     const x=setup({salesHistoryPage:vi.fn().mockResolvedValueOnce(page([item(50)],true)).mockRejectedValueOnce(new Error('network')).mockResolvedValue(page([item(49)]))});
     x.model.editHistorySearch('Caja');await x.model.searchHistory();await x.model.nextHistory();expect(x.model.read().historyStatus).toBe('error');
-    await x.model.retryHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'Caja',beforeId:50,limit:20});
+    await x.model.retryHistory();expect(x.cases.salesHistoryPage).toHaveBeenLastCalledWith({search:'Caja',beforeId:50,limit:10});
     x.model.editHistorySearch('bad\n');expect(x.model.read().historyTerm).toBe('Caja');await x.model.searchHistory();expect(x.cases.salesHistoryPage).toHaveBeenCalledTimes(3);
     x.model.editHistorySearch('fixed');expect(x.model.read().historySearchError).toBe('');
   });
@@ -53,9 +53,9 @@ describe('remote history, search and cursor navigation',()=>{
   it('validates before HTTP and preserves the legacy endpoint alongside the additive one',async()=>{
     const fetchFn=vi.fn().mockResolvedValue({ok:true,status:200,json:async()=>page([])});
     const api=createHttpPosApi({baseUrl:'http://api.test',getToken:()=> 'synthetic',fetchFn});const cases=createUseCases({api,session:{}});
-    await cases.salesHistoryPage({search:'Caja & 002',beforeId:15,limit:20});expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/api/sales/history?search=Caja%20%26%20002&beforeId=15&limit=20');
+    await cases.salesHistoryPage({search:'Caja & 002',beforeId:15,limit:10});expect(fetchFn.mock.calls[0][0]).toBe('http://api.test/api/sales/history?search=Caja%20%26%20002&beforeId=15&limit=10');
     expect(()=>cases.salesHistoryPage({search:'x'.repeat(101)})).toThrow();expect(()=>cases.salesHistoryPage({beforeId:-1})).toThrow();expect(fetchFn).toHaveBeenCalledTimes(1);
-    await api.salesHistory(15);expect(fetchFn.mock.calls[1][0]).toBe('http://api.test/api/sales?beforeId=15&limit=20');
+    await api.salesHistory(15);expect(fetchFn.mock.calls[1][0]).toBe('http://api.test/api/sales?beforeId=15&limit=10');
   });
 });
 

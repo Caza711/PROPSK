@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Options;
 using Pos.Application.Auth;
+using Pos.Application.Common;
 
 namespace Pos.Infrastructure.Security;
 
@@ -24,13 +25,24 @@ public sealed class OperatorsOptions
     public List<OperatorCredential> Operators { get; set; } = [];
 }
 
-/// <summary>Adaptador de <see cref="IOperatorAuthenticator"/> sobre la configuración.</summary>
-public sealed class ConfiguredOperatorAuthenticator(IOptions<OperatorsOptions> options) : IOperatorAuthenticator
+/// <summary>Adaptador de <see cref="IOperatorAuthenticator"/> y <see cref="IOperatorDirectory"/> sobre configuración + altas administrativas en memoria.</summary>
+public sealed class ConfiguredOperatorAuthenticator(IOptions<OperatorsOptions> options) : IOperatorAuthenticator, IOperatorDirectory
 {
+    private readonly Lock _sync = new();
+    private readonly List<OperatorCredential> _addedOperators = [];
+
+    private IEnumerable<OperatorCredential> AllOperatorsUnlocked() =>
+        options.Value.Operators.Concat(_addedOperators);
+
     public bool IsValid(string username, string password)
     {
-        var found = options.Value.Operators.FirstOrDefault(o =>
-            string.Equals(o.Username, username, StringComparison.OrdinalIgnoreCase));
+        OperatorCredential? found;
+        lock (_sync)
+        {
+            found = AllOperatorsUnlocked().FirstOrDefault(o =>
+                string.Equals(o.Username, username, StringComparison.OrdinalIgnoreCase));
+        }
+
         if (found is null || found.Password.Length == 0)
             return false;
 
@@ -41,8 +53,44 @@ public sealed class ConfiguredOperatorAuthenticator(IOptions<OperatorsOptions> o
     /// <summary>Devuelve el rol configurado para el usuario; null si no se encuentra.</summary>
     public string? GetRole(string username)
     {
-        var found = options.Value.Operators.FirstOrDefault(o =>
-            string.Equals(o.Username, username, StringComparison.OrdinalIgnoreCase));
-        return found?.Role ?? OperatorRoles.Cashier;
+        lock (_sync)
+        {
+            var found = AllOperatorsUnlocked().FirstOrDefault(o =>
+                string.Equals(o.Username, username, StringComparison.OrdinalIgnoreCase));
+            return found?.Role ?? OperatorRoles.Cashier;
+        }
+    }
+
+    public IReadOnlyList<OperatorSummary> List()
+    {
+        lock (_sync)
+        {
+            return AllOperatorsUnlocked()
+                .Where(o => !string.IsNullOrWhiteSpace(o.Username))
+                .Select(o => new OperatorSummary(o.Username, string.IsNullOrWhiteSpace(o.Role) ? OperatorRoles.Cashier : o.Role))
+                .OrderBy(o => o.Role, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(o => o.Username, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+    }
+
+    public OperatorSummary Create(string username, string password, string role)
+    {
+        lock (_sync)
+        {
+            var exists = AllOperatorsUnlocked().Any(o =>
+                string.Equals(o.Username, username, StringComparison.OrdinalIgnoreCase));
+            if (exists)
+                throw new ValidationException("auth.user_exists", $"El usuario «{username}» ya existe.");
+
+            var created = new OperatorCredential
+            {
+                Username = username,
+                Password = password,
+                Role = role,
+            };
+            _addedOperators.Add(created);
+            return new OperatorSummary(created.Username, created.Role);
+        }
     }
 }

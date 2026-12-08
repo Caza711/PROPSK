@@ -1760,3 +1760,74 @@ button.remove-confirm {
     gap: 5px;
   }
 }
+
+/* ── Lote, Acciones de Comprobante PDF/Impresión y Navegación Admin ── */
+.batch-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(15, 76, 129, 0.1);
+  border: 1px solid rgba(15, 76, 129, 0.25);
+  color: var(--primary, #0f4c81);
+  font-size: 0.85rem;
+}
+
+.receipt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border, #d8e2ec);
+}
+
+.admin-report__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.customer-selector input[type="search"],
+.customer-selector input[type="text"] {
+  margin-bottom: 8px;
+}
+
+/* ── Etiquetas de Stock por Producto ── */
+.product-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.stock-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.stock-ok {
+  background: rgba(16, 124, 65, 0.12);
+  color: #0e6b38;
+}
+
+.stock-low {
+  background: rgba(217, 119, 6, 0.14);
+  color: #b45309;
+}
+
+.stock-empty {
+  background: rgba(180, 35, 24, 0.14);
+  color: #b42318;
+}
+
+.stock-neutral {
+  background: rgba(71, 85, 105, 0.12);
+  color: #475569;
+}

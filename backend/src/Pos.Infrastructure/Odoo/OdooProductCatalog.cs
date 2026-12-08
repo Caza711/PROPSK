@@ -6,20 +6,21 @@ using Pos.Domain.Catalog;
 namespace Pos.Infrastructure.Odoo;
 
 /// <summary>Adaptador de <see cref="IProductCatalog"/> sobre product.product de Odoo.</summary>
-public sealed class OdooProductCatalog(OdooJson2Client odoo) : IProductCatalog
+public sealed class OdooProductCatalog(OdooJson2Client odoo) : IProductCatalog, IProductStockManager, IProductPriceManager
 {
     private static readonly string[] Fields =
         ["id", "name", "default_code", "lst_price", "taxes_id", "is_storable", "qty_available"];
 
-    public async Task<IReadOnlyList<Product>> SearchAsync(string? term, int limit, CancellationToken cancellationToken)
+    public Task<IReadOnlyList<Product>> SearchAsync(string? term, int limit, CancellationToken cancellationToken) =>
+        SearchAsync(term, limit, 0, cancellationToken);
+
+    public async Task<IReadOnlyList<Product>> SearchAsync(string? term, int limit, int offset, CancellationToken cancellationToken)
     {
-        var result = await odoo.CallAsync("product.product", "search_read", new
-        {
-            domain = BuildDomain(term),
-            fields = Fields,
-            limit,
-            order = "name asc",
-        }, cancellationToken);
+        object payload = offset > 0
+            ? new { domain = BuildDomain(term), fields = Fields, limit, offset, order = "name asc" }
+            : new { domain = BuildDomain(term), fields = Fields, limit, order = "name asc" };
+
+        var result = await odoo.CallAsync("product.product", "search_read", payload, cancellationToken);
 
         if (result.ValueKind != JsonValueKind.Array)
             throw new IntegrationException(IntegrationFailureKind.InvalidResponse, "Odoo devolvió un catálogo con formato inesperado.");
@@ -47,6 +48,44 @@ public sealed class OdooProductCatalog(OdooJson2Client odoo) : IProductCatalog
             throw new IntegrationException(IntegrationFailureKind.InvalidResponse, "Odoo devolvió un catálogo con formato inesperado.");
 
         return result.EnumerateArray().Select(ToProduct).ToList();
+    }
+
+    public async Task<Product> AdjustStockAsync(int productId, decimal delta, CancellationToken cancellationToken)
+    {
+        var existing = (await GetByIdsAsync([productId], cancellationToken)).FirstOrDefault()
+            ?? throw new NotFoundException("products.not_found", $"Producto #{productId} no encontrado en Odoo.");
+
+        var newQty = (existing.QuantityAvailable ?? 0m) + delta;
+        var wizardId = await odoo.CallAsync("stock.change.product.qty", "create", new
+        {
+            vals_list = new[]
+            {
+                new { product_id = productId, new_quantity = newQty }
+            }
+        }, cancellationToken);
+
+        var idToRun = wizardId.ValueKind == JsonValueKind.Array && wizardId.GetArrayLength() > 0
+            ? wizardId[0].GetInt32()
+            : wizardId.GetInt32();
+
+        await odoo.CallAsync("stock.change.product.qty", "change_product_qty", new { ids = new[] { idToRun } }, cancellationToken);
+        var refreshed = (await GetByIdsAsync([productId], cancellationToken)).FirstOrDefault();
+        return refreshed ?? new Product(existing.Id, existing.Code, existing.Name, existing.UnitPrice, existing.TaxIds, newQty);
+    }
+
+    public async Task<Product> UpdatePriceAsync(int productId, decimal unitPrice, CancellationToken cancellationToken)
+    {
+        var existing = (await GetByIdsAsync([productId], cancellationToken)).FirstOrDefault()
+            ?? throw new NotFoundException("products.not_found", $"Producto #{productId} no encontrado en Odoo.");
+
+        await odoo.CallAsync("product.product", "write", new
+        {
+            ids = new[] { productId },
+            vals = new { list_price = unitPrice }
+        }, cancellationToken);
+
+        var refreshed = (await GetByIdsAsync([productId], cancellationToken)).FirstOrDefault();
+        return refreshed ?? new Product(existing.Id, existing.Code, existing.Name, unitPrice, existing.TaxIds, existing.QuantityAvailable);
     }
 
         /// <summary>

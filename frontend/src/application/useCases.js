@@ -46,7 +46,7 @@ export function createUseCases({ api, session, pending }) {
       if (result.status === 'confirmed') pending.clear(owner);
       return result;
     },
-    salesHistoryPage({ search = '', beforeId = 0, limit = 20 } = {}) {
+    salesHistoryPage({ search = '', beforeId = 0, limit = 10 } = {}) {
       const term = parseHistorySearch(search);
       if (!Number.isInteger(beforeId) || beforeId < 0 || !Number.isInteger(limit) || limit < 1 || limit > 100)
         throw new UseCaseError('history.pagination', 'Paginación inválida.');
@@ -66,6 +66,18 @@ export function createUseCases({ api, session, pending }) {
       return api.salesReport({ from, to });
     },
 
+    checkOrderApproval(payload) {
+      return api.checkOrderApproval ? api.checkOrderApproval(payload) : Promise.resolve({ blocked: false, approved: false, key: null, message: '' });
+    },
+
+    listBlockedOrders() {
+      return api.listBlockedOrders ? api.listBlockedOrders() : Promise.resolve([]);
+    },
+
+    approveBlockedOrder(key) {
+      return api.approveBlockedOrder ? api.approveBlockedOrder(key) : Promise.resolve(null);
+    },
+
     async login(username, password) {
       if (!username?.trim() || !password) {
         throw new UseCaseError('auth.credentials_required', 'Ingrese usuario y contraseña.');
@@ -79,8 +91,27 @@ export function createUseCases({ api, session, pending }) {
       session.clear();
     },
 
-    searchProducts(term) {
-      return api.searchProducts(parseCatalogSearch(term ?? ''));
+    searchProducts(term, options) {
+      const parsed = parseCatalogSearch(term ?? '');
+      return options ? api.searchProducts(parsed, options) : api.searchProducts(parsed);
+    },
+
+    addProductStock(productId, delta) {
+      return api.addProductStock ? api.addProductStock(productId, delta) : Promise.reject(new UseCaseError('products.unsupported', 'Ajuste de stock no disponible.'));
+    },
+
+    updateProductPrice(productId, unitPrice) {
+      return api.updateProductPrice ? api.updateProductPrice(productId, unitPrice) : Promise.reject(new UseCaseError('products.unsupported', 'Actualización de precio no disponible.'));
+    },
+
+    listUsers() {
+      return api.listUsers ? api.listUsers() : Promise.resolve([]);
+    },
+
+    createUser({ username, password, role }) {
+      return api.createUser
+        ? api.createUser({ username, password, role })
+        : Promise.reject(new UseCaseError('auth.unsupported', 'Gestión de usuarios no disponible.'));
     },
 
     listDiscounts() {

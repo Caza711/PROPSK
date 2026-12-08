@@ -190,5 +190,44 @@ describe('Odoo POS Agile Workflow & Optimization', () => {
       expect(html).toContain('discount-code');
       expect(html).toContain('Sin descuento');
     });
+
+    it('paginates catalog strictly 10 items per page and resets to page 0 on dynamic search', async () => {
+      vi.useFakeTimers();
+      const page1Items = Array.from({ length: 10 }, (_, i) => ({
+        id: i + 1,
+        code: `P-${i + 1}`,
+        name: `Producto ${i + 1}`,
+        unitPrice: 1.5,
+      }));
+      const page2Items = [
+        { id: 11, code: 'P-11', name: 'Producto 11', unitPrice: 2.0 },
+      ];
+      const searchMock = vi.fn()
+        .mockResolvedValueOnce(page1Items)
+        .mockResolvedValueOnce(page2Items)
+        .mockResolvedValueOnce([sampleProduct1]);
+
+      const presenter = createCatalogPresenter({ searchProducts: searchMock });
+      await presenter.load();
+
+      expect(presenter.read().products).toHaveLength(10);
+      expect(presenter.read().page).toBe(0);
+      expect(presenter.read().hasMore).toBe(true);
+
+      await presenter.nextPage();
+      expect(searchMock).toHaveBeenLastCalledWith('', { limit: 10, offset: 10 });
+      expect(presenter.read().page).toBe(1);
+      expect(presenter.read().products).toHaveLength(1);
+      expect(presenter.read().hasMore).toBe(false);
+
+      // Dynamic search resets back to page 0 and queries after debounce
+      presenter.edit('Espresso');
+      expect(presenter.read().page).toBe(0);
+      await vi.advanceTimersByTimeAsync(300);
+      expect(searchMock).toHaveBeenLastCalledWith('Espresso');
+      expect(presenter.read().products).toEqual([sampleProduct1]);
+
+      presenter.dispose();
+    });
   });
 });

@@ -16,7 +16,11 @@ public sealed record PreviewSaleRequest(IReadOnlyList<SaleLineRequest>? Lines, s
 [ApiController]
 [Route("api/v1/sales")]
 [Route("api/sales")]
-public sealed class SalesController(PreviewSaleUseCase previewSale, SaleWorkflow sales, SearchSalesHistoryUseCase historyPage) : ControllerBase
+public sealed class SalesController(
+    PreviewSaleUseCase previewSale,
+    SaleWorkflow sales,
+    SearchSalesHistoryUseCase historyPage,
+    IBlockedOrderApprovalStore approvals) : ControllerBase
 {
     private string Owner => User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
         ?? User.FindFirst("sub")?.Value ?? throw new UnauthorizedAccessException();
@@ -97,7 +101,7 @@ public sealed class SalesController(PreviewSaleUseCase previewSale, SaleWorkflow
     [ProducesResponseType(typeof(IReadOnlyList<SaleDetail>), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
-    public Task<IReadOnlyList<SaleDetail>> History(CancellationToken ct, [FromQuery] int beforeId = 0, [FromQuery] int limit = 20)
+    public Task<IReadOnlyList<SaleDetail>> History(CancellationToken ct, [FromQuery] int beforeId = 0, [FromQuery] int limit = 10)
         => sales.HistoryAsync(beforeId, limit, ct);
 
     /// <summary>
@@ -107,7 +111,7 @@ public sealed class SalesController(PreviewSaleUseCase previewSale, SaleWorkflow
     /// <param name="ct">Token de cancelación.</param>
     /// <param name="search">Término de búsqueda opcional por referencia o nombre.</param>
     /// <param name="beforeId">Cursor de orden anterior para paginación eficiente keyset.</param>
-    /// <param name="limit">Cantidad de registros por página (1 a 100).</param>
+    /// <param name="limit">Cantidad de registros por página (por defecto 10; rango 1 a 100).</param>
     /// <response code="200">Página de historial con cursor para la siguiente página.</response>
     /// <response code="400">Parámetros de búsqueda o paginación inválidos.</response>
     /// <response code="401">No autorizado.</response>
@@ -117,7 +121,7 @@ public sealed class SalesController(PreviewSaleUseCase previewSale, SaleWorkflow
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
     public Task<SaleHistoryPage> SearchHistory(
-        CancellationToken ct, [FromQuery] string? search = null, [FromQuery] int beforeId = 0, [FromQuery] int limit = 20)
+        CancellationToken ct, [FromQuery] string? search = null, [FromQuery] int beforeId = 0, [FromQuery] int limit = 10)
     {
         string? ownerFilter = IsAdmin ? null : Owner;
         return historyPage.ExecuteAsync(search, beforeId, limit, ownerFilter, ct);
@@ -157,4 +161,57 @@ public sealed class SalesController(PreviewSaleUseCase previewSale, SaleWorkflow
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status422UnprocessableEntity)]
     public async Task<ActionResult<SalePreviewDto>> Preview([FromBody] PreviewSaleRequest request, CancellationToken cancellationToken) =>
         Ok(await previewSale.ExecuteAsync(request.Lines, request.DiscountCode, cancellationToken));
+
+    /// <summary>
+    /// Verifica si una orden con número par de productos (2, 4, 6...) y monto superior a 200 está bloqueada o ya fue desbloqueada manualmente.
+    /// </summary>
+    [HttpPost("approvals/check")]
+    [Authorize(Policy = OperatorRoles.Cashier)]
+    [ProducesResponseType(typeof(CheckApprovalResult), StatusCodes.Status200OK)]
+    public ActionResult<CheckApprovalResult> CheckApproval([FromBody] CheckApprovalRequest request)
+    {
+        var lines = request.Lines ?? [];
+        var productCount = lines.Select(l => l.ProductId).Distinct().Count();
+        if (productCount == 0 || productCount % 2 != 0 || request.Total <= 200m)
+        {
+            return Ok(new CheckApprovalResult(false, true, null, "Orden permitida."));
+        }
+
+        var key = approvals.ComputeKey(lines, request.DiscountCode);
+        if (approvals.IsApproved(key))
+        {
+            return Ok(new CheckApprovalResult(false, true, key, $"Orden {key} desbloqueada manualmente. Puede continuar al cobro."));
+        }
+
+        approvals.RegisterBlocked(key, productCount, request.Total, Owner, lines, request.DiscountCode);
+        return Ok(new CheckApprovalResult(
+            true,
+            false,
+            key,
+            $"Orden {key} bloqueada: el número de productos ({productCount}) es par y la compra ({request.Total:0.00}) supera los 200.00. Desbloquéela manualmente desde el panel de aprobaciones."));
+    }
+
+    /// <summary>
+    /// Lista las órdenes bloqueadas pendientes o aprobadas manualmente (acceso Administrador).
+    /// </summary>
+    [HttpGet("approvals")]
+    [Authorize(Policy = OperatorRoles.Admin)]
+    [ProducesResponseType(typeof(IReadOnlyList<BlockedOrderRecord>), StatusCodes.Status200OK)]
+    public ActionResult<IReadOnlyList<BlockedOrderRecord>> ListApprovals() =>
+        Ok(approvals.ListAll());
+
+    /// <summary>
+    /// Desbloquea y autoriza manualmente una orden bloqueada para permitir su cobro en el POS.
+    /// </summary>
+    [HttpPost("approvals/{key}/approve")]
+    [Authorize(Policy = OperatorRoles.Admin)]
+    [ProducesResponseType(typeof(BlockedOrderRecord), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    public ActionResult<BlockedOrderRecord> ApproveOrder(string key)
+    {
+        var updated = approvals.Approve(key, Owner);
+        if (updated is null)
+            return NotFound(new ProblemDetails { Title = "Orden no encontrada", Detail = $"No existe una orden bloqueada con clave {key}." });
+        return Ok(updated);
+    }
 }

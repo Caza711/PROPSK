@@ -20,3 +20,9 @@ export function displayDateUtc(value) {
   if (Number.isNaN(date.getTime())) return 'No informada';
   return new Intl.DateTimeFormat('es-EC', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
+
+export function formatBatchNumber(sessionId) {
+  const numeric = Number(sessionId);
+  if (!Number.isInteger(numeric) || numeric <= 0) return 'LOTE-00001';
+  return `LOTE-${String(numeric).padStart(5, '0')}`;
+}

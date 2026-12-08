@@ -1,26 +1,21 @@
 # Seguimiento SDD semana 3
-- Fecha: 2026-11-22, America/Guayaquil.
-- Fase: Cierre Integral de Calidad y Matriz de Trazabilidad Final.
-- Rama: main; contratos y endpoints preexistentes preservados de forma retrocompatible y aditiva.
-- Pruebas E2E: ampliadas en ApiContractTests (28 pruebas) con flujo completo de venta, idempotencia y descuentos.
-- POS Odoo Ágil: búsqueda instantánea con debounce y caché local en memoria (`catalogPresenter`).
-- Atajos y Código de Barras: `Enter` añade coincidencia exacta; `Esc` cancela búsqueda o vuelve a venta.
-- Carrito y Cliente: tag reactivo, selector de cliente y botones de incremento rápido (+1, +5).
-- Descuentos y Totales: Strategy GoF preservado; desglose provisional y cotización oficial con impuestos en Odoo.
-- Cobro y Vuelto: calculadora reactiva de efectivo y vuelto en tiempo real; botones de billetes y Exacto.
-- Resiliencia Odoo: idempotencia verificada; diario durable (.claim) y reconciliación de dos fases.
-- LAN Kestrel/Vite: escucha en 0.0.0.0:5038 y 0.0.0.0:5173; CORS dinámico para subredes privadas RFC 1918.
-- Frontend dinámico: resolveApiBaseUrl() infiere hostname en LAN o lee VITE_API_URL sin hardcodear localhost.
-- Scripts/Guía LAN: detect_lan_ip.py, verify_lan.py, start_lan.ps1 y docs/GUIA_DESPLIEGUE_LAN.md.
-- Versionamiento y Swagger: dual /api/v1/... y /api/... con OpenAPI 3.0, Bearer JWT, XML docs y ApiContractTests.
-- Auth JWT y Roles: claims Admin/Cashier, historial filtrado por cajero, reportes consolidados y AdminReportPage.
-- Benchmark 1M: 5M filas en db aislada (puerto 5433); todas las consultas < 800 ms << 3 s (docs/BENCHMARK_1M.md).
-- Trazabilidad y Decisiones: MATRIZ_TRAZABILIDAD.md (RF-01 a RF-21, RN-01 a RN-08, P01 a P15) y DECISIONES_DISENO.md (9 decisiones).
-- `npm --prefix frontend test`: 156 aprobadas en 14 archivos; 0 fallidas.
-- `npm --prefix frontend run build`: correcto (dist generado, 0 errores).
-- `dotnet build backend/PosOdoo.slnx --artifacts-path <temporal>`: 0 errores, 0 advertencias.
-- `dotnet test backend/tests/Pos.UnitTests --artifacts-path <temporal>`: 139 aprobadas (111 unitarias + 28 E2E/contrato), 0 fallidas.
-- `py -B scripts/test_run_week3.py`: 6 aprobadas, 0 fallidas.
-- `py -B scripts/test_lan_scripts.py`: 5 aprobadas, 0 fallidas.
-- Total pruebas automatizadas: 306 aprobadas al 100%. 5 integraciones omitidas por no tener Odoo activo.
-- Sin navegador/GUI ni afirmación de validación visual. Sin ventas reales ni alteración de credenciales.
+- Fecha: 2026-12-07, America/Guayaquil.
+- Fase: Stack principal .NET 10 + React (restaurado tras retirar copia paralela Spring Boot + Svelte).
+- Rama: main; contratos, Clean Architecture y adaptadores Odoo 20 preservados sin ruptura.
+- Clientes con nombre: domain/customers.js (15 clientes con RUC/cédula, búsqueda dinámica máx. 10 y cliente manual).
+- Stock por producto: etiquetas de stock en CatalogPanel y carrito; bloqueo de productos agotados (stock 0).
+- Número de Lote: formatBatchNumber() visible en barra POS, Revisión/Cobro, Venta confirmada, Historial y PDF (LOTE-00001).
+- PDF e impresión: ui/receiptPdf.js genera PDF 1.4 binario descargable («Descargar PDF») y vista imprimible («Imprimir comprobante»).
+- Validación cantidad 0: alerta «Tiene que seleccionar 1 por lo menos.» bloqueando avance al cobro.
+- Regla número de productos par > 200: bloqueo 422 cuando la cantidad de productos (2,4,6…) es par y total > 200; desbloqueo manual en #aprobaciones.
+- Panel Admin/Odoo (#aprobaciones): desbloqueo de órdenes, reposición de stock (POST /api/v1/products/{id}/stock), cambio de precios (PUT /api/v1/products/{id}/price), gestión de usuarios (GET/POST /api/v1/auth/users) y reportes con exportación CSV.
+- Modo sin Docker: LocalStandalonePosStore (Pos:StandaloneMode=true, guarda el operador real por venta y descuenta stock) + launch-all.ps1 (Kestrel http://*:5038, admin/admin y cajero/cajero).
+- Paginación 10/página: Catálogo, Historial y Reportes Admin paginan 10 registros con búsqueda dinámica en vivo.
+- Lanzador 1 clic: Iniciar_POS.bat + scripts/launch-all.ps1 (detecta puertos IPv4/IPv6 y levanta servicios automáticamente).
+- Benchmark 1M: 5M filas en infra/pos_perf_1m.db; todas las consultas < 1 s << 3 s (docs/BENCHMARK_1M.md).
+- `npm --prefix frontend test -- --run`: 165 aprobadas en 15 archivos; 0 fallidas.
+- `npm --prefix frontend run build`: correcto (0 errores).
+- `dotnet test backend/tests/Pos.UnitTests --artifacts-path <temporal>`: 141 aprobadas, 0 fallidas.
+- `py -B scripts/test_run_week3.py`: 6 aprobadas; `test_lan_scripts.py`: 5 aprobadas.
+- Total pruebas automatizadas: 317 aprobadas (141 .NET + 165 React + 11 Python). 5 integraciones omitidas sin Odoo activo.
+- Sin navegador/GUI ni afirmación de validación visual. Sin ventas reales en Odoo, commits ni secretos en Git.

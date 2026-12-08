@@ -46,6 +46,6 @@ describe('checkout presentation transitions CA-02..07 without browser',()=>{
     const record={id:42,reference:'Runtime sale',total:17.21,state:'done',currency:'EUR'};
     const x=setup({salesHistoryPage:vi.fn().mockResolvedValue({items:[record],hasMore:false,nextBeforeId:null}),saleDetail:vi.fn().mockResolvedValue(record)});
     await x.flow.history();expect(x.flow.read().history).toEqual([record]);await x.flow.detail(42);expect(x.flow.read().detail).toBe(record);expect(x.api.saleDetail).toHaveBeenCalledWith(42);
-    x.api.salesHistoryPage.mockResolvedValue({items:[],hasMore:false,nextBeforeId:null});await x.flow.history(42);expect(x.flow.read().historyLoaded).toBe(true);expect(x.flow.read().detail).toBeNull();expect(x.api.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:42,limit:20});
+    x.api.salesHistoryPage.mockResolvedValue({items:[],hasMore:false,nextBeforeId:null});await x.flow.history(42);expect(x.flow.read().historyLoaded).toBe(true);expect(x.flow.read().detail).toBeNull();expect(x.api.salesHistoryPage).toHaveBeenLastCalledWith({search:'',beforeId:42,limit:10});
   });
 });

@@ -11,9 +11,11 @@ public sealed class SaleWorkflow(
     PreviewSaleUseCase preview,
     IPosSessionGateway sessions,
     ISaleGateway gateway,
-    ISaleOperationStore store)
+    ISaleOperationStore store,
+    IBlockedOrderApprovalStore? approvals = null)
 {
     private const int MaxQuantityPerLine = 100000;
+    private const decimal EvenProductMaxTotal = 200m;
 
     public async Task<CheckoutDto> QuoteAsync(CheckoutRequest request, CancellationToken ct)
     {
@@ -24,7 +26,9 @@ public sealed class SaleWorkflow(
             throw new DomainException("session.changed", "La sesión seleccionada no está abierta.");
 
         var salePreview = await preview.ExecuteAsync(request.Lines, request.DiscountCode, ct);
-        return await gateway.QuoteAsync(salePreview, session.Id, ct);
+        var quote = await gateway.QuoteAsync(salePreview, session.Id, ct);
+        EnsureEvenProductLimit(request, quote.Lines, quote.Total);
+        return quote;
     }
 
     public async Task<OperationResult> RegisterAsync(string owner, RegisterSaleRequest request, CancellationToken ct)
@@ -52,7 +56,7 @@ public sealed class SaleWorkflow(
         // Durable claim precedes any network write. An abandoned claim is never sent again.
         try
         {
-            await gateway.SendAsync(request.OperationId, quote, request.PaymentMethodId, ct);
+            await gateway.SendAsync(request.OperationId, quote, request.PaymentMethodId, owner, ct);
             return await StatusAsync(owner, request.OperationId, ct);
         }
         catch (Exception e) when (e is IntegrationException or OperationCanceledException)
@@ -108,6 +112,26 @@ public sealed class SaleWorkflow(
         var exceedsProductTotal = lines.GroupBy(l => l.ProductId).Any(g => g.Sum(l => (long)l.Quantity) > MaxQuantityPerLine);
         if (hasInvalidLine || exceedsProductTotal)
             throw new ValidationException("sale.invalid_lines", "Productos o cantidades inválidos.");
+    }
+
+    private void EnsureEvenProductLimit(CheckoutRequest request, IReadOnlyList<CheckoutLine> lines, decimal total)
+    {
+        var productCount = lines.Select(l => l.ProductId).Distinct().Count();
+        if (productCount > 0 && productCount % 2 == 0 && total > EvenProductMaxTotal)
+        {
+            var key = approvals?.ComputeKey(request.Lines, request.DiscountCode);
+            if (key is not null && approvals is not null)
+            {
+                if (approvals.IsApproved(key))
+                    return;
+
+                approvals.RegisterBlocked(key, productCount, total, "pos-operator", request.Lines, request.DiscountCode);
+            }
+
+            throw new DomainException(
+                "sale.even_product_limit_exceeded",
+                $"Orden bloqueada ({key ?? "PAR-200"}): el número de productos ({productCount}) es par y la compra ({total:0.00}) supera los {EvenProductMaxTotal:0.00}. Desbloquéela manualmente desde el panel de aprobaciones.");
+        }
     }
 
     private static (RegisterSaleRequest Canonical, string Fingerprint) Canonicalize(RegisterSaleRequest request)

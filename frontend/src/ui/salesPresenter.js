@@ -6,6 +6,7 @@ import {
 } from './salesErrors.js';
 
 // Observable UI state; use cases own API contracts, persistence and idempotency.
+export const HISTORY_PAGE_SIZE = 10;
 export const saleKey = sale => JSON.stringify(sale);
 export function createSalesPresenter(useCases, onConfirmed = () => {}) {
   let sale = null, activeView = null, historyGeneration = 0, detailGeneration = 0;
@@ -44,9 +45,9 @@ export function createSalesPresenter(useCases, onConfirmed = () => {}) {
     closeDetail();
     patch({ historyStatus: 'loading', historyError: '' });
     try {
-      const page = await useCases.salesHistoryPage({ search: request.query, beforeId: request.cursor, limit: 20 });
+      const page = await useCases.salesHistoryPage({ search: request.query, beforeId: request.cursor, limit: HISTORY_PAGE_SIZE });
       if (generation !== historyGeneration) return false;
-      if (!Array.isArray(page.items) || page.items.length > 20 || typeof page.hasMore !== 'boolean' ||
+      if (!Array.isArray(page.items) || page.items.length > HISTORY_PAGE_SIZE || typeof page.hasMore !== 'boolean' ||
           (page.hasMore && (!Number.isInteger(page.nextBeforeId) || page.nextBeforeId <= 0 || (request.cursor > 0 && page.nextBeforeId >= request.cursor))))
         throw new Error('Invalid history page');
       patch({ history: page.items, historyLoaded: true, historyStatus: 'ready', historyQuery: request.query,

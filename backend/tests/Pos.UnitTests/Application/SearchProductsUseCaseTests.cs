@@ -6,15 +6,25 @@ namespace Pos.UnitTests.Application;
 
 public sealed class SearchProductsUseCaseTests
 {
-        private sealed class FakeCatalog(params Product[] products) : IProductCatalog
+    private sealed class FakeCatalog(params Product[] products) : IProductCatalog
     {
         public string? ReceivedTerm { get; private set; }
         public int ReceivedLimit { get; private set; }
+        public int ReceivedOffset { get; private set; }
 
         public Task<IReadOnlyList<Product>> SearchAsync(string? term, int limit, CancellationToken cancellationToken)
         {
             ReceivedTerm = term;
             ReceivedLimit = limit;
+            ReceivedOffset = 0;
+            return Task.FromResult<IReadOnlyList<Product>>(products);
+        }
+
+        public Task<IReadOnlyList<Product>> SearchAsync(string? term, int limit, int offset, CancellationToken cancellationToken)
+        {
+            ReceivedTerm = term;
+            ReceivedLimit = limit;
+            ReceivedOffset = offset;
             return Task.FromResult<IReadOnlyList<Product>>(products);
         }
 
@@ -46,7 +56,24 @@ public sealed class SearchProductsUseCaseTests
         await useCase.ExecuteAsync("   ", null, CancellationToken.None);
 
         Assert.Null(catalog.ReceivedTerm);
+        Assert.Equal(10, SearchProductsUseCase.DefaultLimit);
         Assert.Equal(SearchProductsUseCase.DefaultLimit, catalog.ReceivedLimit);
+    }
+
+    [Fact]
+    public async Task Forwards_offset_and_rejects_negative_offset()
+    {
+        var catalog = new FakeCatalog();
+        var useCase = new SearchProductsUseCase(catalog);
+
+        await useCase.ExecuteAsync("café", 10, 20, CancellationToken.None);
+
+        Assert.Equal("café", catalog.ReceivedTerm);
+        Assert.Equal(10, catalog.ReceivedLimit);
+        Assert.Equal(20, catalog.ReceivedOffset);
+
+        var error = await Assert.ThrowsAsync<ValidationException>(() => useCase.ExecuteAsync("café", 10, -1, CancellationToken.None));
+        Assert.Equal("products.invalid_offset", error.Code);
     }
 
     [Theory]

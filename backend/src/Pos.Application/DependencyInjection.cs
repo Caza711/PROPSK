@@ -20,12 +20,16 @@ public static class DependencyInjection
         services.AddSingleton<DiscountPolicyRegistry>();
 
         services.AddScoped<SearchProductsUseCase>();
+        services.AddScoped<AdjustProductStockUseCase>();
+        services.AddScoped<UpdateProductPriceUseCase>();
         services.AddScoped<GetActiveSessionUseCase>();
         services.AddScoped<PreviewSaleUseCase>();
+        services.AddSingleton<IBlockedOrderApprovalStore, InMemoryBlockedOrderApprovalStore>();
         services.AddScoped<SaleWorkflow>();
         services.AddScoped<SearchSalesHistoryUseCase>();
         services.AddScoped<ListDiscountsUseCase>();
         services.AddScoped<LoginUseCase>();
+        services.AddScoped<ManageOperatorsUseCase>();
         services.AddScoped<GetSalesReportUseCase>();
         return services;
     }

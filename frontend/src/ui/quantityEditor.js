@@ -1,5 +1,6 @@
 // UI grammar supplements (never replaces) domain and server validation.
 const invalid = 'Use solo dígitos del 0 al 9 para una cantidad entera positiva.';
+const zeroNotAllowed = 'Tiene que seleccionar 1 por lo menos.';
 const isDraft = value => typeof value === 'string' && /^[0-9]*$/.test(value) &&
   (value === '' || Number.isSafeInteger(Number(value)));
 export function createQuantityEditor(quantity, change) {
@@ -13,6 +14,8 @@ export function createQuantityEditor(quantity, change) {
     edit(value) {
       if (!isDraft(value)) {
         state = { draft: state.draft, error: invalid };
+      } else if (value !== '' && Number(value) <= 0) {
+        state = { draft: value, error: zeroNotAllowed };
       } else {
         state = { draft: value, error: '' };
       }
@@ -23,6 +26,7 @@ export function createQuantityEditor(quantity, change) {
       try {
         if (!isDraft(actualValue) || actualValue === '') throw new Error(invalid);
         const value = Number(actualValue);
+        if (value <= 0) throw new Error(zeroNotAllowed);
         if (value !== quantity) change(value);
         quantity = value;
         state = { draft: String(value), error: '' };

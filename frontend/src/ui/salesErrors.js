@@ -12,6 +12,9 @@ export function mapSaleFailureMessage(error, { readOnly = false, hasPending = fa
   if (error.code === 'sale.total_changed') {
     return 'El total cambió. Consulte una nueva cotización antes de cobrar.';
   }
+  if (error.code === 'sale.even_product_limit_exceeded') {
+    return error.message || 'Orden bloqueada: número de productos par en compra mayor a 200.00.';
+  }
   if (error.status === 401) return 'Inicie sesión nuevamente para continuar.';
   if (error.status === 422 || error.status === 400) {
     return 'La operación fue rechazada por datos inválidos. Revise cantidades, descuento y método; vuelva a cotizar.';
